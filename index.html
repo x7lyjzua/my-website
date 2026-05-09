@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mt.Fuji Climber - 富士山登頂チャレンジ</title>
+    <!-- レトロゲーム風のドットフォントを読み込み -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- ベース設定 --- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'DotGothic16', sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: #000;
+            color: #fff;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* --- 背景演出（高度で変化） --- */
+        #bg-image {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('https://images.unsplash.com/photo-1490806843957-31f4c9a91c65?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80');
+            background-size: cover;
+            background-position: center;
+            z-index: -2;
+        }
+        
+        #bg-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 150, 255, 0.1); /* 初期は昼 */
+            transition: background-color 2s ease;
+            z-index: -1;
+        }
+
+        /* --- ゲームコンテナ（RPG風ウィンドウ） --- */
+        #game-container {
+            width: 100%;
+            max-width: 500px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 4px solid #fff;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.5rem;
+            border-bottom: 2px dashed #fff;
+            padding-bottom: 10px;
+        }
+
+        /* --- ステータス表示 --- */
+        .status-box {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .altitude-display {
+            font-size: 2rem;
+            text-align: center;
+            color: #ffd700;
+            text-shadow: 2px 2px #000;
+        }
+
+        .gauge-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .gauge-label {
+            width: 80px;
+            font-size: 1.1rem;
+        }
+
+        .gauge-bg {
+            flex: 1;
+            height: 20px;
+            background: #333;
+            border: 2px solid #fff;
+            position: relative;
+        }
+
+        .gauge-bar {
+            height: 100%;
+            width: 100%;
+            transition: width 0.3s, background-color 0.3s;
+        }
+
+        #stamina-bar { background-color: #4caf50; }
+        #oxygen-bar { background-color: #2196f3; }
+
+        .gauge-value {
+            position: absolute;
+            top: -2px; left: 5px;
+            font-size: 0.9rem;
+            text-shadow: 1px 1px 0 #000;
+        }
+
+        /* --- ログ表示 --- */
+        #log-box {
+            height: 120px;
+            border: 2px solid #fff;
+            padding: 10px;
+            overflow-y: auto;
+            background: rgba(0,0,0,0.5);
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+        #log-box p { margin-bottom: 5px; }
+        #log-box p:last-child { color: #ffff00; } /* 最新のログを目立たせる */
+
+        /* --- コマンドボタン --- */
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        button {
+            background: #000;
+            color: #fff;
+            border: 2px solid #fff;
+            padding: 15px 5px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: all 0.2s;
+        }
+
+        button:hover:not(:disabled) {
+            background: #fff;
+            color: #000;
+        }
+
+        button:active:not(:disabled) {
+            transform: scale(0.95);
+        }
+
+        button:disabled {
+            border-color: #555;
+            color: #555;
+            cursor: not-allowed;
+        }
+
+        /* --- モーダル（結果画面） --- */
+        #modal {
+            display: none;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: #000;
+            border: 4px solid #fff;
+            padding: 30px;
+            text-align: center;
+            z-index: 10;
+            width: 90%;
+            max-width: 400px;
+        }
+
+        #modal h2 { margin-bottom: 20px; font-size: 1.5rem; }
+        #modal button { margin-top: 20px; width: 100%; }
+
+    </style>
+</head>
+<body>
+
+    <div id="bg-image"></div>
+    <div id="bg-overlay"></div>
+
+    <div id="game-container">
+        <h1>富士山登頂チャレンジ</h1>
+        
+        <div class="status-box">
+            <div class="altitude-display">標高: <span id="altitude">0</span> m</div>
+            
+            <div class="gauge-row">
+                <div class="gauge-label">スタミナ</div>
+                <div class="gauge-bg">
+                    <div id="stamina-bar" class="gauge-bar"></div>
+                    <span id="stamina-text" class="gauge-value">100/100</span>
+                </div>
+            </div>
+
+            <div class="gauge-row">
+                <div class="gauge-label">酸　素</div>
+                <div class="gauge-bg">
+                    <div id="oxygen-bar" class="gauge-bar"></div>
+                    <span id="oxygen-text" class="gauge-value">100/100</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="log-box">
+            <p>富士宮口 5合目からスタート。</p>
+            <p>コマンドを選択してください。</p>
+        </div>
+
+        <div class="controls">
+            <button id="btn-climb" onclick="actionClimb()">登る</button>
+            <button id="btn-rest" onclick="actionRest()">休む</button>
+            <button id="btn-breathe" onclick="actionBreathe()">深呼吸</button>
+        </div>
+    </div>
+
+    <div id="modal">
+        <h2 id="modal-title"></h2>
+        <p id="modal-desc"></p>
+        <button onclick="location.reload()">もう一度挑戦する</button>
+    </div>
+
+    <!-- ゲームロジック -->
+    <script>
+        // パラメータ初期値
+        let altitude = 0;
+        let stamina = 100;
+        let oxygen = 100;
+        const GOAL_ALTITUDE = 3776;
+        let isGameOver = false;
+
+        // DOM要素
+        const uiAltitude = document.getElementById('altitude');
+        const uiStaminaBar = document.getElementById('stamina-bar');
+        const uiStaminaText = document.getElementById('stamina-text');
+        const uiOxygenBar = document.getElementById('oxygen-bar');
+        const uiOxygenText = document.getElementById('oxygen-text');
+        const logBox = document.getElementById('log-box');
+        const bgOverlay = document.getElementById('bg-overlay');
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalDesc = document.getElementById('modal-desc');
+        const buttons = document.querySelectorAll('.controls button');
+
+        // ログを追加する関数
+        function addLog(message) {
+            const p = document.createElement('p');
+            p.textContent = `▶ ${message}`;
+            logBox.appendChild(p);
+            logBox.scrollTop = logBox.scrollHeight; // 一番下までスクロール
+        }
+
+        // UIを更新する関数
+        function updateUI() {
+            uiAltitude.textContent = altitude;
+
+            // バーの幅更新
+            uiStaminaBar.style.width = stamina + '%';
+            uiOxygenBar.style.width = oxygen + '%';
+            uiStaminaText.textContent = stamina + '/100';
+            uiOxygenText.textContent = oxygen + '/100';
+
+            // ゲージの色変更（ピンチ演出）
+            uiStaminaBar.style.backgroundColor = stamina <= 20 ? '#f44336' : stamina <= 50 ? '#ffeb3b' : '#4caf50';
+            uiOxygenBar.style.backgroundColor = oxygen <= 20 ? '#f44336' : oxygen <= 50 ? '#ffeb3b' : '#2196f3';
+
+            // 標高による背景（天候・時間）の変更
+            if (altitude >= 3700) {
+                bgOverlay.style.backgroundColor = 'rgba(255, 165, 0, 0.5)'; // ご来光
+            } else if (altitude >= 2500) {
+                bgOverlay.style.backgroundColor = 'rgba(0, 0, 30, 0.8)'; // 夜
+            } else if (altitude >= 1500) {
+                bgOverlay.style.backgroundColor = 'rgba(255, 69, 0, 0.4)'; // 夕焼け
+            }
+        }
+
+        // ランダムな整数を生成する関数
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        // アクション：登る
+        function actionClimb() {
+            if (isGameOver) return;
+
+            let move = getRandomInt(150, 300); // 150m〜300m進む
+            let costStamina = getRandomInt(10, 20);
+            let costOxygen = getRandomInt(10, 15);
+
+            // 標高が高いと酸素消費が激しくなる
+            if (altitude > 2500) costOxygen += 8;
+
+            altitude += move;
+            stamina -= costStamina;
+            oxygen -= costOxygen;
+
+            addLog(`${move}m 登った！`);
+            checkRandomEvent();
+            checkStatus();
+        }
+
+        // アクション：休む（スタミナ回復）
+        function actionRest() {
+            if (isGameOver) return;
+            let heal = getRandomInt(25, 40);
+            stamina = Math.min(100, stamina + heal);
+            oxygen -= 5; // 休んでいても寒さで少し酸素/体力を奪われる設定
+
+            addLog(`岩場に座って休憩した。スタミナが ${heal} 回復！`);
+            checkStatus();
+        }
+
+        // アクション：深呼吸（酸素回復）
+        function actionBreathe() {
+            if (isGameOver) return;
+            let heal = getRandomInt(25, 40);
+            oxygen = Math.min(100, oxygen + heal);
+            stamina -= 5;
+
+            addLog(`深く息を吸い込んだ。酸素が ${heal} 回復！`);
+            checkStatus();
+        }
+
+        // ランダムイベント（登った時のみ発生）
+        function checkRandomEvent() {
+            let rand = Math.random();
+            if (rand < 0.15) {
+                // 15%の確率で突風
+                let dmg = getRandomInt(5, 15);
+                stamina -= dmg;
+                addLog(`【注意】突風が吹いた！体力を ${dmg} 奪われた！`);
+            } else if (rand > 0.85) {
+                // 15%の確率で登山者から飴をもらう
+                let heal = 10;
+                stamina = Math.min(100, stamina + heal);
+                addLog(`【ラッキー】すれ違った登山者から飴をもらった！スタミナ ${heal} 回復！`);
+            }
+        }
+
+        // クリア・ゲームオーバー判定
+        function checkStatus() {
+            // パラメータの下限設定
+            if (stamina < 0) stamina = 0;
+            if (oxygen < 0) oxygen = 0;
+
+            updateUI();
+
+            if (altitude >= GOAL_ALTITUDE) {
+                altitude = GOAL_ALTITUDE;
+                updateUI();
+                endGame("登頂成功！", "おめでとうございます！\n山頂からの美しいご来光が見えました。", "#ffd700");
+            } else if (stamina <= 0) {
+                endGame("ゲームオーバー", "スタミナが尽きて動けなくなりました...\n救助隊により下山します。", "#f44336");
+            } else if (oxygen <= 0) {
+                endGame("ゲームオーバー", "酸素不足で高山病にかかりました...\n安全のため下山します。", "#f44336");
+            }
+        }
+
+        // ゲーム終了処理
+        function endGame(title, desc, color) {
+            isGameOver = true;
+            buttons.forEach(btn => btn.disabled = true);
+            
+            setTimeout(() => {
+                modalTitle.textContent = title;
+                modalTitle.style.color = color;
+                modalDesc.innerHTML = desc.replace(/\n/g, "<br>");
+                modal.style.display = 'block';
+            }, 500);
+        }
+
+        // 初期化
+        updateUI();
+
+    </script>
+</body>
+</html>
